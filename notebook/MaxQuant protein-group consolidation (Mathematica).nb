@@ -1,0 +1,1063 @@
+(*CacheID: 234*)
+(* Internal cache information:
+NotebookFileLineBreakTest
+NotebookFileLineBreakTest
+NotebookDataPosition[         0,          0]
+NotebookDataLength[     35697,       1062]
+NotebookOptionsPosition[     29837,        949]
+NotebookOutlinePosition[     30282,        966]
+CellTagsIndexPosition[     30239,        963]
+WindowTitle->MaxQuant protein-group consolidation
+WindowFrame->Normal*)
+
+(* Beginning of Notebook Content *)
+Notebook[{
+
+Cell[CellGroupData[{
+Cell["MaxQuant protein-group consolidation", "Title",ExpressionUUID->"54748eda-8112-4cc2-b077-f547bf112de9"],
+
+Cell["\<\
+Annotates MaxQuant proteinGroups output and consolidates protein groups that \
+share peptide evidence\
+\>", "Subtitle",ExpressionUUID->"caf9ab9d-c267-41fc-b83c-55037a81a048"],
+
+Cell["\<\
+Version 1.0.0 [release date]. Barr-Gillespie laboratory, Oregon Health & \
+Science University. Method: Krey et al. (2017) Methods Enzymol. 585, \
+doi:10.1016/bs.mie.2016.09.023. See README.md for the full description, \
+inputs, and outputs.\
+\>", "Text",ExpressionUUID->"70ba1b09-a63c-45f8-bceb-ad94dfd01d2c"],
+
+Cell["\<\
+How to use: (1) put the MaxQuant proteinGroups.txt file in the input folder \
+and the reference tables in the reference folder; (2) set the user entries \
+below; (3) evaluate the notebook (Evaluation > Evaluate Notebook). Steps 1-9 \
+write four CSV files to the input folder. Step 10 is optional.\
+\>", "Text",ExpressionUUID->"b8f3a3c6-0f16-454e-abe4-69c758e4548b"],
+
+Cell[CellGroupData[{
+
+Cell["User entries", "Section",ExpressionUUID->"5c53099f-c12c-44d1-a07e-1c549e471dd2"],
+
+Cell["\<\
+inputname is the MaxQuant file name (.txt or .xls). sharedpeptidepercentage \
+is the percentage of shared evidence (intersection over union of MaxQuant \
+evidence IDs) above which two protein groups are merged into one family; 20 \
+was used for the epiphycan / tectorial membrane study. basedirectory holds \
+the input file and receives the output files; referencedirectory holds the \
+species abbreviation, contaminant, and Ensembl tables. By default both are \
+set relative to this notebook (repository layout: notebook/, reference/, \
+example/input/). This version keeps reversed (decoy) entries in the output.\
+\>", "Text",ExpressionUUID->"5f6725e6-074f-4bb8-ad30-783fc1751776"],
+
+Cell["\<\
+inputname=\"proteinGroups 2014 TM pilot 2026-11-18a.txt\"; (* MaxQuant \
+proteinGroups file; set to the example file *)
+sharedpeptidepercentage=20; (* % shared evidence that forces two groups \
+together *)
+
+notebookdirectory=Quiet[Check[NotebookDirectory[],Directory[]]];
+basedirectory=FileNameJoin[{notebookdirectory,\"..\",\"example\",\"input\"}]<>\
+$PathnameSeparator; (* input and output folder *)
+referencedirectory=FileNameJoin[{notebookdirectory,\"..\",\"reference\"}]<>$\
+PathnameSeparator; (* reference tables *)\
+\>", "Code",
+ CellLabel->
+  "In[1359]:=",ExpressionUUID->"d3f4598a-28ac-4330-89cf-22325498ab68"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["1. Read the MaxQuant file", "Section",ExpressionUUID->"5a193dcc-3bd0-4e84-aaf1-8dc2c1bc80fa"],
+
+Cell["\<\
+Imports proteinGroups, then takes the MaxQuant id, Protein IDs, Majority \
+protein IDs, Evidence IDs, and molecular mass (converted from kDa to Da) by \
+column name.\
+\>", "Text",ExpressionUUID->"e3d778ef-ef08-48a9-abef-60a307af6c30"],
+
+Cell["\<\
+starttime=AbsoluteTime[]; (* start of the run-time report printed at the end \
+of step 9 *)
+originalname=inputname;
+SetDirectory[basedirectory];
+input=Import[basedirectory<>inputname, \"TSV\"];
+inputlength=Length[input];
+inputname=StringDrop[inputname,-4];
+
+allcapsfirstline=ToUpperCase[input[[1]]];
+
+(* Column 1 - id *)
+column1position=Position[allcapsfirstline,\"ID\"][[1]][[1]];
+output=input[[All,column1position]];
+output[[1]]=\"MaxQuant ID\";
+outputlength=Length[output];
+
+(* Columns 2-3 - Protein IDs, Majority protein IDs, Molecular mass *)
+column2position=Position[allcapsfirstline,\"PROTEIN IDS\"][[1]][[1]];
+column3position=Position[allcapsfirstline,\"MAJORITY PROTEIN IDS\"][[1]][[1]];
+
+(* Column 4 - Evidence IDs *)
+column4position=Position[allcapsfirstline,\"EVIDENCE IDS\"][[1]][[1]];
+
+(* Column 5 - Molecular mass *)
+column5position=Position[allcapsfirstline,\"MOL. WEIGHT [KDA]\"][[1]][[1]];
+output=Transpose[{output,input[[All,column2position]],input[[All,\
+column3position]],input[[All,column4position]],1000*input[[All,\
+column5position]]}];
+output[[1,5]]=\"Molecular mass\";\
+\>", "Code",
+ CellLabel->
+  "In[1365]:=",ExpressionUUID->"723bcf0b-ba5d-4223-a1b8-9f934a830b88"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["2. Best protein, species, description, and symbol", "Section",ExpressionUUID->"a7763924-88ac-470c-893c-8638d919ea71"],
+
+Cell["\<\
+The best protein is the first of the Majority protein IDs. The species is \
+detected from the Ensembl prefix, and the matching abbreviation and \
+contaminant tables are loaded from the reference folder. Description and \
+symbol of the best protein come from the abbreviation table (\"None\" if \
+absent); reversed entries are labeled REVERSED.\
+\>", "Text",ExpressionUUID->"f6106291-6bef-484a-89fd-f4d947c2481e"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Column 6 - Best protein *)
+output[[1]]=Append[output[[1]],\"Best protein identifier\"];
+For[
+i=2,
+i<outputlength+1,
+i++,
+(* The best protein is the first identifier in \"Majority protein IDs\" *)
+majorityproteinids=StringSplit[output[[i,3]],\";\"];
+If[
+Length[majorityproteinids]>0,
+output[[i]]=Append[output[[i]],majorityproteinids[[1]]];
+]
+];
+
+(* Species is set when more than half of the best-protein identifiers have \
+the Ensembl prefix for chicken, human, or mouse *)
+(* Determine species *)
+idlength=Length[StringTake[output[[All,6]],7]]; (* Length of list of \
+identifiers *)
+Which[
+Length[Position[StringTake[output[[All,6]],7],\"ENSGALP\"]]/idlength>0.5,
+species=\"chick\";Print[\"Species = \"<>species],
+Length[Position[StringTake[output[[All,6]],7],\"ENSP000\"]]/idlength>0.5,
+species=\"human\";Print[\"Species = \"<>species],
+Length[Position[StringTake[output[[All,6]],7],\"ENSMUSP\"]]/idlength>0.5,
+species=\"mouse\";Print[\"Species = \"<>species],
+True,
+Print[\"Need to add species to list\"]
+];
+
+abbrv=Import[referencedirectory<>\"_1_\"<>species<>\"_abbreviations.csv\", \
+\"CSV\"];
+abbrv=Union[abbrv];
+abbrvlength=Length[abbrv];
+
+contam=Import[referencedirectory<>\"_2_\"<>species<>\"_contaminants.csv\", \
+\"CSV\"];
+contam=Union[contam];
+contamlength=Length[contam];
+
+
+
+(* Columns 7-8 - Best protein description, Best protein symbol *)
+output[[1]]=Flatten[Append[output[[1]],{\"Best protein description\",\"Best \
+protein symbol\"}]];
+Print[\"Finding descriptions & symbols\"];
+Monitor[
+For[
+i=2,
+i<outputlength+1,
+i++,
+output[[i]]=Flatten[Append[output[[i]],{\"None\",\"None\"}]];
+If[ (* Is the identifier in the abbreviation table? *)
+Position[abbrv[[All,1]],output[[i,6]]]!={},
+lineposition=Position[abbrv[[All,1]],output[[i,6]]][[1]][[1]];
+output[[i,7]]=abbrv[[lineposition,2]];
+output[[i,8]]=abbrv[[lineposition,3]]
+];
+If[ (* Is it a reversed entry? *)
+StringTake[output[[i,6]],3]==\"REV\",
+output[[i,7]]=\"REVERSED\";
+output[[i,8]]=output[[i,6]]
+]
+],
+ProgressIndicator[i/outputlength]
+];\
+\>", "Code",
+ CellLabel->
+  "In[1391]:=",ExpressionUUID->"569277cb-e20c-4320-944d-8de04df3796c"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData["\<\"Species = mouse\"\>"], "Print",
+ CellChangeTimes->{4.004020491034699*^9, 4.004020527973825*^9},
+ CellLabel->
+  "During evaluation of \
+In[1391]:=",ExpressionUUID->"4de92cc0-33f9-41ce-a206-dff8ac080eac"],
+
+Cell[BoxData["\<\"Finding descriptions & symbols\"\>"], "Print",
+ CellChangeTimes->{4.004020491034699*^9, 4.004020528105753*^9},
+ CellLabel->
+  "During evaluation of \
+In[1391]:=",ExpressionUUID->"acc2e272-044f-4568-ac9f-8dd65e504040"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["3. Peptide and iBAQ columns", "Section",ExpressionUUID->"fc480998-b4c9-45d1-b3aa-b6a835ef5d12"],
+
+Cell["\<\
+Appends every \"Unique peptides ...\" column and every column beginning \
+\"iBAQ\" (iBAQ peptides, iBAQ, and iBAQ per experiment).\
+\>", "Text",ExpressionUUID->"7849a889-b48a-493b-8e0b-2bc5a786b81b"],
+
+Cell["\<\
+(* Peptide columns *)
+spectralcountcolumns={};
+inputwidth=Length[input[[1]]];
+For[
+k=1,
+k<inputwidth+1,
+k++,
+If[
+StringMatchQ[input[[1,k]],\"Unique peptides *\"],(* Used to say \"Experiments\
+\" *)
+spectralcountcolumns=Append[spectralcountcolumns,k]
+]
+];
+spectralcountcolumnslength=Length[spectralcountcolumns];
+For[
+i=1,
+i<outputlength+1,
+i++,
+For[
+m=1,
+m<spectralcountcolumnslength+1,
+m++,
+output[[i]]=Append[output[[i]],input[[i,spectralcountcolumns[[m]]]]]
+]
+];
+
+(* iBAQ columns*)
+iBAQcolumns={};
+For[
+k=1,
+k<inputwidth+1,
+k++,
+If[
+StringMatchQ[input[[1,k]],\"iBAQ*\"],
+iBAQcolumns=Append[iBAQcolumns,k]
+]
+];
+iBAQcolumnslength=Length[iBAQcolumns];
+For[
+i=1,
+i<outputlength+1,
+i++,
+For[
+m=1,
+m<iBAQcolumnslength+1,
+m++,
+output[[i]]=Append[output[[i]],input[[i,iBAQcolumns[[m]]]]]
+]
+];\
+\>", "Code",
+ CellLabel->
+  "In[1414]:=",ExpressionUUID->"2bd87dc2-0398-4822-85e4-4e49858a4c8c"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["4. Sort by iBAQ and remove contaminants", "Section",ExpressionUUID->"6a8f81ed-dab3-48f8-bad1-11843c5a64d8"],
+
+Cell["\<\
+Sorts rows by total iBAQ, highest first, so that the most abundant member of \
+any family comes first. Removes contaminant groups; reversed entries are kept \
+and removed downstream.\
+\>", "Text",ExpressionUUID->"f3a43bff-6b24-4b34-9cfa-c11fbaeb88f2"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Remove contaminants & reversed *)
+
+(* Rows are sorted by total iBAQ (column \"iBAQ\"), highest first *)
+sortoncolumn=Position[output[[1]],\"iBAQ\"][[1]][[1]];
+firstline=output[[1]]; (* saves first line for later *)
+
+nofirstline=Rest[output]; (* drops first line to allow simple sorting *)
+nofirstlinelength=Length[nofirstline];
+
+newoutput={};
+order=Reverse[Ordering[nofirstline[[All,sortoncolumn]]]];
+orderlength=Length[order];
+
+Print[\"Ordering table\"];
+Monitor[
+For[
+i=1,
+i<orderlength+1,
+i++,
+For[
+j=1,
+j<nofirstlinelength+1,
+j++,
+If[
+order[[i]]-1==nofirstline[[j,1]], (* it's minus one because MaxQuant starts \
+with \"0\" *)
+newoutput=Append[newoutput,nofirstline[[j]]]
+]
+]
+],
+ProgressIndicator[i/orderlength]
+]
+
+newoutput=Prepend[newoutput,firstline];
+newoutputlength=Length[newoutput];
+
+(* Groups whose best protein is in the contaminant table, or starts with \
+\"CON\", are removed; reversed (REV) entries are kept *)
+contam=Flatten[contam];
+
+bestproteinposition=Position[newoutput[[1]],\"Best protein \
+identifier\"][[1]][[1]];
+For[
+i=newoutputlength,
+i>0,
+i--,
+If[
+MemberQ[contam,newoutput[[i,bestproteinposition]]]||
+StringTake[newoutput[[i,bestproteinposition]],3]==\"CON\"
+(* DON'T DROP REVERSED
+||
+StringTake[newoutput[[i,bestproteinposition]],3]==\"REV\"
+*),
+newoutput=Drop[newoutput,{i}]
+]
+]\
+\>", "Code",
+ CellLabel->
+  "In[1426]:=",ExpressionUUID->"f1588d3e-749b-4ce6-8ddc-83a247610a95"],
+
+Cell[BoxData["\<\"Ordering table\"\>"], "Print",
+ CellChangeTimes->{4.004020498547007*^9, 4.004020536577689*^9},
+ CellLabel->
+  "During evaluation of \
+In[1426]:=",ExpressionUUID->"42ccc908-5e25-408a-9a60-14cc792b8e36"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["5. Symbols for all proteins in each group", "Section",ExpressionUUID->"e37e6ec2-197f-405d-afe0-311a4e8bfd07"],
+
+Cell["\<\
+Looks up the symbol of every identifier in Protein IDs and lists the unique \
+symbols in a new \"Protein symbols\" column. Identifiers without a symbol are \
+collected for the _0_SYMBOLS_TO_ADD.csv file.\
+\>", "Text",ExpressionUUID->"a116b54d-8136-4e5a-82f1-3d7ac207f9a1"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Finding symbols for all matching entries *)
+
+inputlength=Length[input];
+
+newoutputlength=Length[newoutput];
+newcolumn=Table[\"None\",{newoutputlength}];
+new2output=Transpose[Insert[Transpose[newoutput],newcolumn,{3}]];
+
+new2output[[1,3]]=\"Protein symbols\";
+new2outputlength=Length[new2output];
+
+symbolstoadd={};
+Print[\"Finding symbols\"];
+Monitor[
+For[
+i=2,
+i<new2outputlength+1,
+i++,
+grouplinelength=Length[new2output[[i,2]]];
+grouplineidentifiers=StringSplit[new2output[[i,2]],\";\"];
+(* find symbols for all *)
+grouplineidentifierslength=Length[grouplineidentifiers];
+grouplinesymbols={};
+For[
+k=1,
+k<grouplineidentifierslength+1,
+k++,
+Which[
+Position[abbrv[[All,1]],grouplineidentifiers[[k]]]!={},
+grouplinesymbols=Append[grouplinesymbols,abbrv[[Position[abbrv[[All,1]],\
+grouplineidentifiers[[k]]][[1]][[1]],3]]],
+(* else *)
+StringTake[grouplineidentifiers[[k]],3]==\"REV\",
+grouplinesymbols=Append[grouplinesymbols,grouplineidentifiers[[k]]],
+(* else *)
+True,
+grouplinesymbols=Append[grouplinesymbols,grouplineidentifiers[[k]]];
+symbolstoadd=Append[symbolstoadd,{grouplineidentifiers[[k]],\"None\",\"None\"}]
+]
+];
+(* Identifiers not in the abbreviation table keep their identifier as \
+\"symbol\" and are listed in symbolstoadd *)
+grouplinesymbols=Union[grouplinesymbols]; 
+new2output[[i,3]]=StringReplace[ToString[grouplinesymbols],{\"{\"->\"\",\", \
+\"->\";\",\"}\"->\"\"}];
+],
+ProgressIndicator[i/new2outputlength]
+];\
+\>", "Code",
+ CellLabel->
+  "In[1450]:=",ExpressionUUID->"7342e824-7de6-447e-9a01-03b595dbf078"],
+
+Cell[BoxData["\<\"Finding symbols\"\>"], "Print",
+ CellChangeTimes->{4.0040204991197243`*^9, 4.004020537152584*^9},
+ CellLabel->
+  "During evaluation of \
+In[1450]:=",ExpressionUUID->"3054c555-5018-4f75-8d1c-955b04246841"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["6. Find groups that share evidence", "Section",ExpressionUUID->"8e339e09-d292-4172-ab69-f812b9251afa"],
+
+Cell["\<\
+Compares the Evidence IDs (MaxQuant evidence records, i.e., identified \
+peptide features including modified forms) of every pair of groups. Records \
+all groups sharing any evidence, and the groups whose shared fraction exceeds \
+sharedpeptidepercentage. This step scales with the square of the number of \
+groups.\
+\>", "Text",ExpressionUUID->"0de8b2c6-cbcb-409b-be8c-6773a9e0d539"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Finding MaxQuant groups that share peptides *)
+
+new2outputlength=Length[new2output];
+newcolumn=Table[\"None\",{new2outputlength}];
+neweroutput=Transpose[Insert[Transpose[new2output],newcolumn,{{6},{6}}]];
+
+neweroutput[[1,6]]=\"Redundant groups sharing any peptides\";
+neweroutput[[1,7]]=\"Redundant groups sharing \
+>\"<>ToString[sharedpeptidepercentage]<>\"% peptides\";
+neweroutputlength=Length[neweroutput];
+
+Print[\"Finding peptide groups\"];
+Monitor[
+For[
+i=2,
+i<neweroutputlength+1,
+i++,
+shared={};
+sharedoverxxpercent={};
+ (* neweroutput[[i,5]] is the \"evidence\" column--modified and unmodified \
+peptides *)
+neweroutput[[i,5]]=ToString[neweroutput[[i,5]]]; (* necessary if only a \
+single peptide *)
+presentevidencegroup=StringSplit[neweroutput[[i,5]],\";\"];  (* starting \
+protein entry *)
+For[
+j=2,
+j<neweroutputlength+1,
+j++,
+neweroutput[[j,5]]=ToString[neweroutput[[j,5]]]; (* necessary if only a \
+single peptide *)
+compareevidencegroup=StringSplit[neweroutput[[j,5]],\";\"];  (* compared to \
+all protein entries *)
+If[
+Intersection[presentevidencegroup,compareevidencegroup]!={},  (* if peptides \
+are shared *)
+shared=Append[shared,neweroutput[[j,1]]]  (* append the group id on to the \
+row *)
+];
+If[
+Intersection[presentevidencegroup,compareevidencegroup]!={}
+(* Shared fraction = evidence IDs in common / evidence IDs in either group \
+(intersection over union) *)
+&&Length[Intersection[presentevidencegroup,compareevidencegroup]]/Length[\
+Union[presentevidencegroup,compareevidencegroup]]>sharedpeptidepercentage/100,\
+  sharedoverxxpercent=Append[sharedoverxxpercent,neweroutput[[j,1]]]  (* \
+append the group id on to the row *)
+];
+];
+neweroutput[[i,6]]=Union[shared] ; (* add the list of group ids to the last \
+column *)
+neweroutput[[i,7]]=Union[sharedoverxxpercent] (* add the list of proteins \
+sharing >xx% peptides to the last column *)
+],
+ProgressIndicator[i/neweroutputlength]
+]\
+\>", "Code",
+ CellLabel->
+  "In[1464]:=",ExpressionUUID->"2b4955e1-ecf5-437b-a06d-0bb89b0319f5"],
+
+Cell[BoxData["\<\"Finding peptide groups\"\>"], "Print",
+ CellChangeTimes->{4.004020521222186*^9, 4.004020562073985*^9},
+ CellLabel->
+  "During evaluation of \
+In[1464]:=",ExpressionUUID->"8044b2b0-751a-4429-8bca-09540ca160bb"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["7. Consolidate families", "Section",ExpressionUUID->"d7cd4a27-506e-4001-b08c-efb757628526"],
+
+Cell["\<\
+Keeps groups linked to at least one other group by the threshold criterion, \
+and merges candidate families whose member lists overlap, in order of \
+decreasing iBAQ.\
+\>", "Text",ExpressionUUID->"6b01ea9d-fb03-4c8f-96fe-f0d8db40f9c3"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Consolidating groups *)
+
+groupscolumn1position=1;
+groupscolumn2position=Position[neweroutput[[1]],\"Best protein \
+symbol\"][[1]][[1]];
+groupscolumn3position=Position[neweroutput[[1]],\"Best protein \
+identifier\"][[1]][[1]];
+groupscolumn4position=Position[neweroutput[[1]],\"Redundant groups sharing \
+>\"<>ToString[sharedpeptidepercentage]<>\"% peptides\"][[1]][[1]];
+groupscolumn5position=Position[neweroutput[[1]],\"Protein IDs\"][[1]][[1]];
+groupscolumn6position=Position[neweroutput[[1]],\"Protein symbols\"][[1]][[1]];
+groups=Transpose[{neweroutput[[All,1]],neweroutput[[All,groupscolumn2position]\
+],neweroutput[[All,groupscolumn3position]],neweroutput[[All,\
+groupscolumn4position]],neweroutput[[All,groupscolumn5position]],neweroutput[[\
+All,groupscolumn6position]]}];
+groups=Rest[groups];
+grouplength=Length[groups];
+(* groups now has all entries with the best protein id number, abbreviation, \
+proteins sharing peptides (if any), all protein IDs, and all protein symbols *)
+
+For[ (* Trims table by removing all single protein entries and contaminants \
+*)
+i=grouplength,
+i>0,
+i--,
+If[
+Length[groups[[i,4]]]==1||groups[[i,2]]==\"CONTAM\",
+groups=Drop[groups,{i,i}]
+];
+]
+
+(* Goes through all entries (redundant groups) *)
+grouplength=Length[groups];
+Print[\"Consolidating groups\"];
+Monitor[
+For[ 
+i=1,
+i<grouplength+1,
+i++,
+For[ (* and compares them to all entries not yet analyzed, consolidating them \
+into full groups *)
+j=i+1,
+j<grouplength+1,
+j++,
+If[
+(* Two candidate families are merged if their lists of linked MaxQuant groups \
+overlap *)
+Intersection[groups[[i,4]],groups[[j,4]]]!={},(* if entries shared *)
+groups[[i,4]]=Union[Flatten[Append[groups[[i,4]],groups[[j,4]]]]];
+groups[[i,5]]=groups[[i,5]]<>\";\"<>groups[[j,5]];
+groups[[i,6]]=groups[[i,6]]<>\";\"<>groups[[j,6]]; (* combines them *)
+If[(* and marks later entry to be deleted *)
+Length[groups[[j]]]==6,
+groups[[j]]=Append[groups[[j]],\"+\"]
+]
+]
+];
+],
+ProgressIndicator[i/grouplength]
+]
+
+(* Deletes entries already placed in a shared group *)
+For[ 
+i=grouplength,
+i>0,
+i--,
+If[
+Length[groups[[i]]]>6,(* The table started as 6 columns, so if there is more, \
+there is a \"+\" delete mark *)
+groups=Drop[groups,{i,i}]
+]
+]
+
+
+(* Cleans up columns 5 and 6 *)
+grouplength=Length[groups];
+For[ 
+i=1,
+i<grouplength+1,
+i++,
+groups[[i,4]]=StringReplace[ToString[groups[[i,4]]],{\"{\"->\"\",\", \
+\"->\";\",\"}\"->\"\"}];
+
+groups[[i,5]]=Union[StringSplit[groups[[i,5]],\";\"]];
+groups[[i,5]]=StringReplace[ToString[groups[[i,5]]],{\"{\"->\"\",\", \
+\"->\";\",\"}\"->\"\"}];
+
+groups[[i,6]]=Union[StringSplit[groups[[i,6]],\";\"]];
+If[
+Length[groups[[i,6]]]==1,
+groups[[i,6]]=ToString[groups[[i,6]][[1]]],
+groups[[i,6]]=StringReplace[ToString[groups[[i,6]]],{\"{\"->\"\",\", \
+\"->\";\",\"}\"->\";\"}];
+groups[[i,6]]=StringReplace[groups[[i,6]],groups[[i,2]]<>\";\"->\"\"];
+If[
+StringTake[groups[[i,6]],-1]==\";\",
+groups[[i,6]]=StringDrop[groups[[i,6]],-1]
+];
+groups[[i,6]]=groups[[i,2]]<>\";\"<>groups[[i,6]]
+]
+]
+
+Print[\"Finishing\"];\
+\>", "Code",
+ CellLabel->
+  "In[1476]:=",ExpressionUUID->"47967827-b283-4cc3-8fee-11d02d2b7381"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData["\<\"Consolidating groups\"\>"], "Print",
+ CellChangeTimes->{4.004020525797243*^9, 4.004020566696945*^9},
+ CellLabel->
+  "During evaluation of \
+In[1476]:=",ExpressionUUID->"97fad347-40a6-40a1-aa38-fe5bc8ceb4f0"],
+
+Cell[BoxData["\<\"Finishing\"\>"], "Print",
+ CellChangeTimes->{4.004020525797243*^9, 4.004020566742485*^9},
+ CellLabel->
+  "During evaluation of \
+In[1476]:=",ExpressionUUID->"ffad28df-c9c0-459d-8d81-1c68a7e26d56"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["8. Write family rows", "Section",ExpressionUUID->"36dcf5d5-cdb1-4faf-aaf9-f31232ecef11"],
+
+Cell["\<\
+For each family, the highest-iBAQ member becomes the family row: its MaxQuant \
+ID, Protein IDs, and Protein symbols list all members (best symbol first), \
+the best protein identifier gets the suffix \"_family\", and the description \
+becomes \"Family {...}\". Unique-peptide counts and all iBAQ values of the \
+members are summed into this row, and the other members are removed.\
+\>", "Text",ExpressionUUID->"785ecf05-0ada-46e7-b2d5-def31adbb197"],
+
+Cell["\<\
+(* Writing shared groups *)
+
+finaloutput=neweroutput;
+finaloutputlength=Length[finaloutput];
+width=Length[finaloutput[[1]]];
+grouplength=Length[groups];
+
+spectralcountcolumns={};
+For[
+k=1,
+k<width+1,
+k++,
+If[
+StringMatchQ[finaloutput[[1,k]],\"Unique peptides *\"],
+spectralcountcolumns=Append[spectralcountcolumns,k]
+]
+];
+spectralcountcolumnslength=Length[spectralcountcolumns];
+
+iBAQcolumns={};
+For[
+k=1,
+k<width+1,
+k++,
+If[
+StringMatchQ[finaloutput[[1,k]],\"iBAQ*\"],
+iBAQcolumns=Append[iBAQcolumns,k]
+]
+];
+iBAQcolumnslength=Length[iBAQcolumns];
+
+
+
+For[
+i=2,
+i<finaloutputlength+1,
+i++,
+(* The first (highest-iBAQ) member of each family becomes the family row; \
+later members are added to it and then deleted *)
+For[ (* add zeros to spectral counts *)
+a=1,
+a<spectralcountcolumnslength+1,
+a++,
+If[
+finaloutput[[i,spectralcountcolumns[[a]]]]==\"\",
+finaloutput[[i,spectralcountcolumns[[a]]]]=0
+];
+];
+
+For[
+j=1,
+j<grouplength+1,
+j++,
+If[
+MemberQ[StringSplit[groups[[j,4]],\";\"],ToString[finaloutput[[i,1]]]], (* if \
+the entry is a member of a group *)
+If[
+Length[groups[[j]]]>6, 
+
+(* if the first entry has already been made *)
+finaloutput[[groups[[j,7]],4]]=finaloutput[[groups[[j,7]],4]]<>\";\"<>\
+finaloutput[[i,4]];
+finaloutput[[groups[[j,7]],5]]=finaloutput[[groups[[j,7]],5]]<>\";\"<>\
+finaloutput[[i,5]];
+
+For[ (* add spectral counts *)
+a=1,
+a<spectralcountcolumnslength+1,
+a++,
+finaloutput[[groups[[j,7]],spectralcountcolumns[[a]]]]=finaloutput[[groups[[j,\
+7]],spectralcountcolumns[[a]]]]+finaloutput[[i,spectralcountcolumns[[a]]]];
+];
+
+For[ (* add iBAQ *)
+a=1,
+a<iBAQcolumnslength+1,
+a++,
+finaloutput[[groups[[j,7]],iBAQcolumns[[a]]]]=finaloutput[[groups[[j,7]],\
+iBAQcolumns[[a]]]]+finaloutput[[i,iBAQcolumns[[a]]]];
+];
+finaloutput[[i]]=Append[finaloutput[[i]],1], (* mark for deletion *)
+
+(* or else if the first entry has not been made *)
+finaloutput[[i,1]]=groups[[j,4]]; (* add in all MaxQuant ids sharing >20% *)
+finaloutput[[i,2]]=groups[[j,5]]; (* add in all Ensembl IDs *)
+finaloutput[[i,3]]=groups[[j,6]]; (* add in all symbols *)
+finaloutput[[i,7]]=groups[[j,4]]; (* add in all MaxQuant ids sharing >20%  *)
+finaloutput[[i,9]]=groups[[j,3]]<>\"_family\"; (* Best protein Ensembl, \
+indicating family *)
+finaloutput[[i,10]]=\"Family {\"<>finaloutput[[i,10]]<>\"}\"; (* Best protein \
+description, indicating family *)
+finaloutput[[i,11]]=groups[[j,6]]; (* add in all symbols *)
+groups[[j]]=Append[groups[[j]],i] (* mark this group with line number so \
+later iBAQ can be added *)
+]
+]
+];
+
+(* Column 4 and 5 entries need to be split, Union applied to order them, and \
+then re-String-ed *)
+finaloutput[[i,4]]=StringReplace[ToString[Union[StringSplit[finaloutput[[i,4]]\
+,\";\"]]],{\"{\"->\"\",\", \"->\";\",\"}\"->\"\"}];
+finaloutput[[i,5]]=StringReplace[ToString[Union[StringSplit[finaloutput[[i,5]]\
+,\";\"]]],{\"{\"->\"\",\", \"->\";\",\"}\"->\"\"}];
+finaloutput[[i,6]]=StringReplace[ToString[finaloutput[[i,6]]],{\"{\"->\"\",\",\
+ \"->\";\",\"}\"->\"\"}];
+If[
+Head[finaloutput[[i,7]]]==List,
+finaloutput[[i,7]]=StringReplace[ToString[finaloutput[[i,7]]],{\"{\"->\"\",\",\
+ \"->\";\",\"}\"->\"\"}];
+]
+]
+
+(* Drops other members of groups *)
+For[
+i=finaloutputlength,
+i>0,
+i--,
+If[
+Length[finaloutput[[i]]]>width,
+finaloutput=Drop[finaloutput,{i,i}]
+]
+]
+
+groupout=Prepend[groups,{\"Best protein MaxQuant id\",\"Best protein \
+symbol\",\"Best protein Ensembl ID\",\"All MaxQuant ids in group\",\"All \
+Ensembl IDs in group\",\"All symbols in group (best protein first)\"}];
+
+evidenceout=Drop[finaloutput,None,{6,-1}];
+evidenceout=Drop[evidenceout,None,{2,4}];
+
+finaloutput=Drop[finaloutput,None,{5}];\
+\>", "Code",
+ CellLabel->
+  "In[1505]:=",ExpressionUUID->"43cd9e6c-2ae7-40ae-ab56-be937b84987d"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["9. Save the output files", "Section",ExpressionUUID->"a37b9ed8-4d2b-4d25-862e-e3532373e234"],
+
+Cell["\<\
+Writes _0_SYMBOLS_TO_ADD.csv, _1_GROUPS.csv, _2_EVIDENCE.csv, and \
+_3_FINAL.csv to the input folder (see README.md for their contents).\
+\>", "Text",ExpressionUUID->"44395c42-c970-44b7-aedc-b474fed0be0a"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+NotebookSave[EvaluationNotebook[]]
+
+Export[inputname<>\"_0_SYMBOLS_TO_ADD.csv\",symbolstoadd,\"CSV\"]
+Export[inputname<>\"_1_GROUPS.csv\",groupout,\"CSV\"]
+Export[inputname<>\"_2_EVIDENCE.csv\",evidenceout,\"CSV\"]
+Export[inputname<>\"_3_FINAL.csv\",finaloutput,\"CSV\"]
+Print[\"Steps 1-9 finished in \",Round[AbsoluteTime[]-starttime],\" \
+seconds\"];\
+\>", "Code",
+ CellLabel->
+  "In[1533]:=",ExpressionUUID->"aead87e8-6993-49e8-807d-2fc03378a7e0"],
+
+Cell[BoxData["\<\"proteinGroups 2014 TM pilot \
+2026-11-18a_0_SYMBOLS_TO_ADD.csv\"\>"], "Output",
+ CellChangeTimes->{4.004020525958514*^9, 4.0040205668605967`*^9},
+ CellLabel->
+  "Out[1535]=",ExpressionUUID->"596e1a0a-391d-4135-b4dc-c9ed62333b04"],
+
+Cell[BoxData["\<\"proteinGroups 2014 TM pilot 2026-11-18a_1_GROUPS.csv\"\>"], \
+"Output",
+ CellChangeTimes->{4.004020525958514*^9, 4.004020566862032*^9},
+ CellLabel->
+  "Out[1536]=",ExpressionUUID->"dd9e659e-bca7-4952-9b87-9713f4b3340d"],
+
+Cell[BoxData["\<\"proteinGroups 2014 TM pilot \
+2026-11-18a_2_EVIDENCE.csv\"\>"], "Output",
+ CellChangeTimes->{4.004020525958514*^9, 4.004020566869062*^9},
+ CellLabel->
+  "Out[1537]=",ExpressionUUID->"9e11c28a-cc4c-46ed-9309-3236a7c7601b"],
+
+Cell[BoxData["\<\"proteinGroups 2014 TM pilot 2026-11-18a_3_FINAL.csv\"\>"], \
+"Output",
+ CellChangeTimes->{4.004020525958514*^9, 4.0040205668862*^9},
+ CellLabel->
+  "Out[1538]=",ExpressionUUID->"d4e6776f-2d6e-4bf2-9de4-6b54ec56d63e"],
+
+Cell[BoxData[
+ InterpretationBox[
+  RowBox[{"\<\"Steps 1-9 finished in \"\>", "\[InvisibleSpace]", "39", 
+   "\[InvisibleSpace]", "\<\" seconds\"\>"}],
+  SequenceForm["Steps 1-9 finished in ", 39, " seconds"],
+  Editable->False]], "Print",
+ CellChangeTimes->{4.0040205259851017`*^9, 4.004020566887603*^9},
+ CellLabel->
+  "During evaluation of \
+In[1533]:=",ExpressionUUID->"418d4be7-d0b4-4106-bcf3-eab36cb5f0e9"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["10. Optional: look up new descriptions and symbols", "Section",ExpressionUUID->"6c29e224-142c-4c7d-8498-cda2e2bc0017"],
+
+Cell["\<\
+Looks up the identifiers in _0_SYMBOLS_TO_ADD.csv in the Ensembl table for \
+the species (mouse: the Ensembl 104 BioMart export \"Ensembl mouse \
+v104.csv\"; chicken: \"Ensembl 78 chick_UPDATED_CLEAN.csv\") and writes \
+_0_SYMBOLS_TO_ADD_NEW_ABBRV.csv. Add the new entries to the abbreviation \
+table in the reference folder and rerun steps 1-9. With an abbreviation table \
+built from the same Ensembl release as the FASTA, only custom sequences \
+should need this step.\
+\>", "Text",ExpressionUUID->"2dec8b17-2534-4035-be4e-219e7cae0457"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+(* Find new descriptions and symbols *)
+
+symbolstoaddinputname=StringDrop[originalname,-4];
+symbolstoaddinput=Import[basedirectory<>symbolstoaddinputname<>\"_0_SYMBOLS_\
+TO_ADD.csv\", \"CSV\"];
+symbolstoaddinputname=StringDrop[basedirectory<>symbolstoaddinputname<>\"_0_\
+SYMBOLS_TO_ADD.csv\",-4];
+symbolstoaddinputlength=Length[symbolstoaddinput];
+
+Which[
+species==\"mouse\",
+(* Ensembl 104 BioMart export (header row; columns Gene stable ID, Transcript \
+stable ID, Protein stable ID, Gene description, Gene name). Keeps the protein \
+ID, the description without its [Source:...] tag and with a capital first \
+letter, and the gene name in uppercase (the gene ID if there is no name) *)
+cleandescription[d_]:=Module[{s=StringTrim[StringReplace[ToString[d],\
+RegularExpression[\"\\\\s*\\\\[Source:[^\\\\]]*\\\\]\"]->\"\"]]},If[s==\"\",\"\
+None\",ToUpperCase[StringTake[s,1]]<>StringDrop[s,1]]];
+ensemblabbv=Rest[Import[referencedirectory<>\"Ensembl mouse v104.csv\", \"CSV\
+\"]];
+ensemblabbv=Select[ensemblabbv,Length[#]>=5&&StringQ[#[[3]]]&&#[[3]]!=\"\"&];
+ensemblabbv=Map[{#[[3]],cleandescription[#[[4]]],ToUpperCase[If[ToString[#[[5]\
+]]==\"\",ToString[#[[1]]],ToString[#[[5]]]]]}&,ensemblabbv];
+ensemblabbv=GatherBy[ensemblabbv,First][[All,1]],
+species==\"chick\",
+ensemblabbv=Import[referencedirectory<>\"Ensembl 78 \
+chick_UPDATED_CLEAN.csv\", \"CSV\"],
+True,
+Print[\"ERROR\"]
+];
+ensemblabbvlength=Length[ensemblabbv];
+
+For[
+i=1,
+i<symbolstoaddinputlength+1,
+i++,
+For[
+j=1,
+j<ensemblabbvlength+1,
+j++,
+If[
+symbolstoaddinput[[i,1]]==ensemblabbv[[j,1]],
+symbolstoaddinput[[i,2]]=ensemblabbv[[j,2]];
+symbolstoaddinput[[i,3]]=ensemblabbv[[j,3]];
+];
+];
+If[
+Mod[i,100]==0,
+Print[\"Replacing descriptions & abbrv on line \",i]
+]
+]
+
+Export[symbolstoaddinputname<>\"_NEW_ABBRV.csv\",symbolstoaddinput,\"Data\"]\
+\>", "Code",
+ CellLabel->
+  "In[1540]:=",ExpressionUUID->"46a1cfb4-cfe4-4579-9920-15a6b30a1181"],
+
+Cell[BoxData["\<\"/Users/gillespp/OHSU Dropbox/Peter Barr-Gillespie/Active \
+papers/2026 Tectorial membrane/Claude discussion/Mathematica code \
+deposit/notebook/../example/input/proteinGroups 2014 TM pilot \
+2026-11-18a_0_SYMBOLS_TO_ADD_NEW_ABBRV.csv\"\>"], "Output",
+ CellChangeTimes->{4.0040205278802767`*^9, 4.0040205688117123`*^9},
+ CellLabel->
+  "Out[1552]=",ExpressionUUID->"fb608d77-a0ad-4a90-8d18-f46d891a3a94"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]]
+},
+WindowSize->{808, 911},
+WindowMargins->{{240, Automatic}, {Automatic, 4}},
+WindowTitle->"MaxQuant protein-group consolidation",
+FrontEndVersion->"15.0 for Mac OS X x86 (64-bit) (July 2, 2026)",
+StyleDefinitions->"Default.nb",
+ExpressionUUID->"2a4e6958-4efa-4f4a-824f-010bdd3cff69"
+]
+(* End of Notebook Content *)
+
+(* Internal cache information *)
+(*CellTagsOutline
+CellTagsIndex->{}
+*)
+(*CellTagsIndex
+CellTagsIndex->{}
+*)
+(*NotebookFileOutline
+Notebook[{
+Cell[CellGroupData[{
+Cell[472, 16, 108, 0, 96, "Title",ExpressionUUID->"54748eda-8112-4cc2-b077-f547bf112de9"],
+Cell[583, 18, 184, 3, 83, "Subtitle",ExpressionUUID->"caf9ab9d-c267-41fc-b83c-55037a81a048"],
+Cell[770, 23, 319, 5, 77, "Text",ExpressionUUID->"70ba1b09-a63c-45f8-bceb-ad94dfd01d2c"],
+Cell[1092, 30, 375, 5, 77, "Text",ExpressionUUID->"b8f3a3c6-0f16-454e-abe4-69c758e4548b"],
+Cell[CellGroupData[{
+Cell[1492, 39, 86, 0, 66, "Section",ExpressionUUID->"5c53099f-c12c-44d1-a07e-1c549e471dd2"],
+Cell[1581, 41, 692, 9, 143, "Text",ExpressionUUID->"5f6725e6-074f-4bb8-ad30-783fc1751776"],
+Cell[2276, 52, 629, 13, 131, "Code",ExpressionUUID->"d3f4598a-28ac-4330-89cf-22325498ab68"]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[2942, 70, 99, 0, 66, "Section",ExpressionUUID->"5a193dcc-3bd0-4e84-aaf1-8dc2c1bc80fa"],
+Cell[3044, 72, 244, 4, 55, "Text",ExpressionUUID->"e3d778ef-ef08-48a9-abef-60a307af6c30"],
+Cell[3291, 78, 1202, 32, 453, "Code",ExpressionUUID->"723bcf0b-ba5d-4223-a1b8-9f934a830b88"]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[4530, 115, 123, 0, 66, "Section",ExpressionUUID->"a7763924-88ac-470c-893c-8638d919ea71"],
+Cell[4656, 117, 422, 6, 99, "Text",ExpressionUUID->"f6106291-6bef-484a-89fd-f4d947c2481e"],
+Cell[CellGroupData[{
+Cell[5103, 127, 2122, 69, 1016, "Code",ExpressionUUID->"569277cb-e20c-4320-944d-8de04df3796c"],
+Cell[CellGroupData[{
+Cell[7250, 200, 220, 4, 23, "Print",ExpressionUUID->"4de92cc0-33f9-41ce-a206-dff8ac080eac"],
+Cell[7473, 206, 235, 4, 23, "Print",ExpressionUUID->"acc2e272-044f-4568-ac9f-8dd65e504040"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[7769, 217, 101, 0, 66, "Section",ExpressionUUID->"fc480998-b4c9-45d1-b3aa-b6a835ef5d12"],
+Cell[7873, 219, 209, 3, 55, "Text",ExpressionUUID->"7849a889-b48a-493b-8e0b-2bc5a786b81b"],
+Cell[8085, 224, 895, 52, 807, "Code",ExpressionUUID->"2bd87dc2-0398-4822-85e4-4e49858a4c8c"]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[9017, 281, 113, 0, 66, "Section",ExpressionUUID->"6a8f81ed-dab3-48f8-bad1-11843c5a64d8"],
+Cell[9133, 283, 261, 4, 55, "Text",ExpressionUUID->"f3a43bff-6b24-4b34-9cfa-c11fbaeb88f2"],
+Cell[CellGroupData[{
+Cell[9419, 291, 1419, 59, 887, "Code",ExpressionUUID->"f1588d3e-749b-4ce6-8ddc-83a247610a95"],
+Cell[10841, 352, 219, 4, 23, "Print",ExpressionUUID->"42ccc908-5e25-408a-9a60-14cc792b8e36"]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[11109, 362, 115, 0, 66, "Section",ExpressionUUID->"e37e6ec2-197f-405d-afe0-311a4e8bfd07"],
+Cell[11227, 364, 282, 4, 55, "Text",ExpressionUUID->"a116b54d-8136-4e5a-82f1-3d7ac207f9a1"],
+Cell[CellGroupData[{
+Cell[11534, 372, 1540, 51, 758, "Code",ExpressionUUID->"7342e824-7de6-447e-9a01-03b595dbf078"],
+Cell[13077, 425, 222, 4, 23, "Print",ExpressionUUID->"3054c555-5018-4f75-8d1c-955b04246841"]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[13348, 435, 108, 0, 66, "Section",ExpressionUUID->"8e339e09-d292-4172-ab69-f812b9251afa"],
+Cell[13459, 437, 394, 6, 77, "Text",ExpressionUUID->"0de8b2c6-cbcb-409b-be8c-6773a9e0d539"],
+Cell[CellGroupData[{
+Cell[13878, 447, 2022, 59, 710, "Code",ExpressionUUID->"2b4955e1-ecf5-437b-a06d-0bb89b0319f5"],
+Cell[15903, 508, 227, 4, 23, "Print",ExpressionUUID->"8044b2b0-751a-4429-8bca-09540ca160bb"]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[16179, 518, 97, 0, 66, "Section",ExpressionUUID->"d7cd4a27-506e-4001-b08c-efb757628526"],
+Cell[16279, 520, 245, 4, 55, "Text",ExpressionUUID->"6b01ea9d-fb03-4c8f-96fe-f0d8db40f9c3"],
+Cell[CellGroupData[{
+Cell[16549, 528, 3119, 106, 1466, "Code",ExpressionUUID->"47967827-b283-4cc3-8fee-11d02d2b7381"],
+Cell[CellGroupData[{
+Cell[19693, 638, 225, 4, 23, "Print",ExpressionUUID->"97fad347-40a6-40a1-aa38-fe5bc8ceb4f0"],
+Cell[19921, 644, 214, 4, 23, "Print",ExpressionUUID->"ffad28df-c9c0-459d-8d81-1c68a7e26d56"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[20196, 655, 94, 0, 66, "Section",ExpressionUUID->"36dcf5d5-cdb1-4faf-aaf9-f31232ecef11"],
+Cell[20293, 657, 460, 6, 99, "Text",ExpressionUUID->"785ecf05-0ada-46e7-b2d5-def31adbb197"],
+Cell[20756, 665, 3729, 135, 1900, "Code",ExpressionUUID->"43cd9e6c-2ae7-40ae-ab56-be937b84987d"]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[24522, 805, 98, 0, 66, "Section",ExpressionUUID->"a37b9ed8-4d2b-4d25-862e-e3532373e234"],
+Cell[24623, 807, 215, 3, 55, "Text",ExpressionUUID->"44395c42-c970-44b7-aedc-b474fed0be0a"],
+Cell[CellGroupData[{
+Cell[24863, 814, 460, 11, 147, "Code",ExpressionUUID->"aead87e8-6993-49e8-807d-2fc03378a7e0"],
+Cell[25326, 827, 247, 4, 47, "Output",ExpressionUUID->"596e1a0a-391d-4135-b4dc-c9ed62333b04"],
+Cell[25576, 833, 237, 4, 47, "Output",ExpressionUUID->"dd9e659e-bca7-4952-9b87-9713f4b3340d"],
+Cell[25816, 839, 239, 4, 47, "Output",ExpressionUUID->"9e11c28a-cc4c-46ed-9309-3236a7c7601b"],
+Cell[26058, 845, 234, 4, 47, "Output",ExpressionUUID->"d4e6776f-2d6e-4bf2-9de4-6b54ec56d63e"],
+Cell[26295, 851, 412, 9, 23, "Print",ExpressionUUID->"418d4be7-d0b4-4106-bcf3-eab36cb5f0e9"]
+}, Open  ]]
+}, Open  ]],
+Cell[CellGroupData[{
+Cell[26756, 866, 124, 0, 66, "Section",ExpressionUUID->"6c29e224-142c-4c7d-8498-cda2e2bc0017"],
+Cell[26883, 868, 550, 8, 121, "Text",ExpressionUUID->"2dec8b17-2534-4035-be4e-219e7cae0457"],
+Cell[CellGroupData[{
+Cell[27458, 880, 1916, 56, 726, "Code",ExpressionUUID->"46a1cfb4-cfe4-4579-9920-15a6b30a1181"],
+Cell[29377, 938, 420, 6, 108, "Output",ExpressionUUID->"fb608d77-a0ad-4a90-8d18-f46d891a3a94"]
+}, Open  ]]
+}, Open  ]]
+}, Open  ]]
+}
+]
+*)
+
