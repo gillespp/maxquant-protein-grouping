@@ -1,0 +1,33 @@
+{
+  "upload_type": "software",
+  "title": "MaxQuant protein-group consolidation (Mathematica)",
+  "version": "1.0.0",
+  "description": "<p>A Wolfram Language (Mathematica) notebook that takes MaxQuant proteinGroups output and produces an annotated protein table for relative iBAQ (riBAQ) analysis. It assigns each protein group a best protein, description, and gene symbol; removes contaminants; finds protein groups that share peptide evidence; and consolidates groups sharing more than a set fraction of their evidence into single family entries, summing their peptide counts and iBAQ values.</p><p>The method was first described in Krey et al. (2017), Methods in Enzymology 585. This version was used for a study of the mouse tectorial membrane and epiphycan (manuscript in preparation).</p>",
+  "creators": [
+    {
+      "name": "Barr-Gillespie, Peter G.",
+      "affiliation": "Oregon Health & Science University",
+      "orcid": "0000-0002-9787-5860"
+    }
+  ],
+  "license": "MIT",
+  "keywords": [
+    "proteomics",
+    "mass spectrometry",
+    "MaxQuant",
+    "iBAQ",
+    "protein grouping",
+    "Mathematica",
+    "Wolfram Language",
+    "tectorial membrane"
+  ],
+  "related_identifiers": [
+    {
+      "relation": "references",
+      "identifier": "10.1016/bs.mie.2016.09.023",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    }
+  ],
+  "language": "eng"
+}
