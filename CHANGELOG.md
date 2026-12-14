@@ -2,7 +2,7 @@
 
 All notable changes to this program are recorded here. Version numbers follow semantic versioning (major.minor.patch).
 
-## [1.0.0] – [release date]
+## [1.0.0] – 2026-12-14
 
 First public release, archived on Zenodo. The computation is unchanged from the laboratory version used for the combined MaxQuant 1.6.17.0 search of 17 November 2026 (epiphycan / tectorial membrane study); its output was checked to be identical (18 November 2026: the four output files were byte-for-byte identical to those of the laboratory version).
 

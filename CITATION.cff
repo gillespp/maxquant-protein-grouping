@@ -10,7 +10,7 @@ abstract: >-
   analysis.
 type: software
 version: "1.0.0"
-date-released: "2026-11-18"  # TODO: set to the date of the GitHub release
+date-released: "2026-12-14"
 license: MIT
 repository-code: "https://github.com/gillespp/maxquant-protein-grouping"
 # doi: add the Zenodo DOI here after the first release (version 1.0.1)
