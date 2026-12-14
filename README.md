@@ -1,6 +1,6 @@
 # MaxQuant protein-group consolidation (Mathematica)
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX) <!-- replace with the badge Zenodo provides after the first release -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25205861.svg)](https://doi.org/10.5281/zenodo.25205861)
 
 A Wolfram Language (Mathematica) notebook that takes the `proteinGroups.txt` output of [MaxQuant](https://www.maxquant.org) and produces a cleaned, annotated protein table for relative iBAQ (riBAQ) analysis. It
 
@@ -114,7 +114,7 @@ The notebook's `inputname` is set to this file, so evaluating steps 1–9 of the
 If you use this program, please cite:
 
 - J. F. Krey, P. A. Wilmarth, L. L. David, P. G. Barr-Gillespie, Analysis of the proteome of hair-cell stereocilia by mass spectrometry. *Methods Enzymol.* 585, 329–354 (2017). https://doi.org/10.1016/bs.mie.2016.09.023
-- This software: P. G. Barr-Gillespie, MaxQuant protein-group consolidation (Mathematica), version 1.0.0. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
+- This software: P. G. Barr-Gillespie, MaxQuant protein-group consolidation (Mathematica). Zenodo. https://doi.org/10.5281/zenodo.25205861 (all versions). The version used for the tectorial membrane study is 1.0.0, https://doi.org/10.5281/zenodo.25205862.
 
 ## License
 

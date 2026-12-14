@@ -9,11 +9,11 @@ abstract: >-
   summing their peptide counts and iBAQ values, for relative iBAQ (riBAQ)
   analysis.
 type: software
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-14"
 license: MIT
 repository-code: "https://github.com/gillespp/maxquant-protein-grouping"
-# doi: add the Zenodo DOI here after the first release (version 1.0.1)
+doi: "10.5281/zenodo.25205861"
 keywords:
   - proteomics
   - mass spectrometry

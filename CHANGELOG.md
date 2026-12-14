@@ -2,6 +2,13 @@
 
 All notable changes to this program are recorded here. Version numbers follow semantic versioning (major.minor.patch).
 
+## [1.0.1] – 2026-12-14
+
+Metadata only; the program is unchanged from 1.0.0.
+
+- Added the Zenodo DOI to `CITATION.cff` and replaced the placeholder DOI badge in `README.md` with the one issued for the first release.
+- The concept DOI (10.5281/zenodo.25205861) is used in the citation metadata and the badge, so that it always resolves to the newest version. The release archived for the tectorial membrane study is 1.0.0, whose version DOI is 10.5281/zenodo.25205862.
+
 ## [1.0.0] – 2026-12-14
 
 First public release, archived on Zenodo. The computation is unchanged from the laboratory version used for the combined MaxQuant 1.6.17.0 search of 17 November 2026 (epiphycan / tectorial membrane study); its output was checked to be identical (18 November 2026: the four output files were byte-for-byte identical to those of the laboratory version).
